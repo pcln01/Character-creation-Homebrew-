@@ -17,6 +17,7 @@ Web-App zum Erstellen und Verwalten von Charakteren für die Homebrew-Kampagne �
 - Inventar mit Gewicht und Traglast
 - Export als kleine Datei (.json) oder als PDF; beides lässt sich wieder importieren
 - Sammlung für den Spielleiter: importierte Bögen der Spieler ansehen und zu jedem Charakter eigene Notizen schreiben
+- Gashadokuro-Karte (`karte.html`): Spieler sehen im Reiter „Karte“ die Spielerkarte im alten Stil, ohne Bedienung. Der Spielleiter hat in der Sammlung den Reiter „Karte“ mit der vollen Karte; Akt, Schreine, Flut und Außenposten werden in Drive gespeichert und erscheinen bei den Spielern. Die Karte entsteht in einem eigenen Build (template.html, data.json, worker.js) und wird als fertige Datei hier abgelegt.
 
 ## Charaktere der Runde
 

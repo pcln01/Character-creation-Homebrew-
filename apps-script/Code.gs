@@ -35,6 +35,7 @@ function doPost(e) {
       case 'force': return antwort(erzwingen(req));
       case 'dmget': return antwort(dmHolen(req));
       case 'dmset': return antwort(dmSetzen(req));
+      case 'karte': return antwort({ ok: true, value: lesen('_dm-karte.json') });
       default: return antwort({ ok: false, error: 'unknown_action' });
     }
   } catch (x) {
