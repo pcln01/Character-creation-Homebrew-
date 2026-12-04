@@ -94,6 +94,7 @@ h1,h2,h3{font-family:var(--f-disp);text-wrap:balance;margin:0;font-weight:700}
 #tip b{display:block;margin-bottom:2px}
 .testbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:#f6e7c1;border:1px solid #d9b45c;color:#5a4410;padding:10px 14px;border-radius:var(--r);margin-bottom:16px}
 .dmtabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.doc mark{background:rgba(196,58,36,.18);color:inherit;padding:0 1px;border-radius:2px}
 .doc h2{font-size:24px;margin:18px 0 6px}.doc h3{font-size:19px;margin:16px 0 4px}.doc h4{font-size:16px;margin:12px 0 4px}.doc p{margin:0 0 8px}.doc .tblw{margin:6px 0 12px}
 .shr dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:6px 14px;margin:0}.shr dt{font-weight:700}.shr dd{margin:0}@media (max-width:600px){.shr dl{grid-template-columns:minmax(0,1fr)}}
 .titel{display:flex;flex-wrap:wrap;gap:4px 14px;margin:-2px 0 4px;font-family:var(--f-disp);font-style:italic;color:var(--shu);font-size:15px}
@@ -1412,6 +1413,34 @@ function viewStat(){const w=h('div');
     page=h('article',{class:'jbpage'},h('div',{class:'label'},((d.p||[]).join(' / ')||'Gegner')),hs.length>3?h('div',{class:'pick',style:'margin:6px 0 10px'},hs.slice(0,30).map(x=>h('button',{class:'pill',type:'button',onclick:()=>{const t=document.getElementById(x.id);if(t)t.scrollIntoView({block:'start'})}},x.textContent.slice(0,40)))):null,body,
       h('div',{class:'ft'},h('a',{href:'https://docs.google.com/document/d/'+d.id+'/edit',target:'_blank',rel:'noopener'},'In Google Docs öffnen'),h('span',{},'')))}
   w.append(h('div',{class:'jb'},page,nav));return w}
+const RULE_DOCS=[['Kampagne-Das-gebrochene-Siegel','Kampagne'],['Die-zehn-Schreine','Die zehn Schreine'],['Mitama','Mitama'],['Ōtomos-Untote-Flut','Ōtomos Untote Flut'],['Aussenposten-und-Downtime','Außenposten und Downtime'],['Aussenposten-Erweiterungen (Entwurf)','Außenposten-Erweiterungen (Entwurf)'],['Unklare-Regeln-Pruefliste','Unklare Regeln (Prüfliste)'],['Kampagnen-CR-Skala','Kampagnen-CR-Skala']];
+const rulSt={docs:{},err:{},loading:{},sel:RULE_DOCS[0][0],q:''};
+async function rulLoad(n){if(rulSt.loading[n])return;rulSt.loading[n]=true;delete rulSt.err[n];render();
+  try{const r=await driveCall({action:'doc',dm:drive.dmpw,name:n},3,40000);if(!r.ok)throw r;rulSt.docs[n]=r}catch(e){rulSt.err[n]=dmErr(e,'die Regeldokumente')}
+  rulSt.loading[n]=false;render()}
+async function rulLoadAll(){for(const[n]of RULE_DOCS)if(!rulSt.docs[n]&&!rulSt.err[n])await rulLoad(n)}
+function rulHits(d,q){if(!d||!q)return 0;let k=0;for(const x of d.b||[]){const t=x.t==='table'?(x.rows||[]).flat().join(' '):(x.s||'');if(t.toLowerCase().includes(q))k++}return k}
+function rulMark(el,q){if(!q)return;const tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);const ns=[];while(tw.nextNode())ns.push(tw.currentNode);
+  for(const n of ns){const t=n.nodeValue,l=t.toLowerCase();let i=l.indexOf(q);if(i<0)continue;const f=document.createDocumentFragment();let p=0;
+    while(i>=0){f.append(t.slice(p,i),h('mark',{},t.slice(i,i+q.length)));p=i+q.length;i=l.indexOf(q,p)}f.append(t.slice(p));n.replaceWith(f)}}
+function viewDmRules(){const w=h('div');
+  if(store.mode!=='drive'||!drive.dmpw){w.append(NOTE('Die Regeln kommen direkt aus deinen Drive-Dokumenten und brauchen die Verbindung zu Google Drive mit DM-Passwort.'));return w}
+  if(!rulSt.docs[rulSt.sel]&&!rulSt.loading[rulSt.sel]&&!rulSt.err[rulSt.sel])setTimeout(()=>rulLoad(rulSt.sel).then(rulLoadAll),0);
+  const ql=rulSt.q.trim().toLowerCase();
+  const q=h('input',{id:'rulQ',placeholder:'In den Regeln suchen','aria-label':'In den Regeln suchen',value:rulSt.q,style:'width:100%'});
+  q.addEventListener('input',()=>{rulSt.q=q.value;const pos=q.selectionStart;render();const n=document.getElementById('rulQ');if(n){n.focus();n.setSelectionRange(pos,pos)}});
+  const nav=h('nav',{class:'jbtoc','aria-label':'Regeldokumente'},q,h('ol',{},RULE_DOCS.map(([n,l])=>{const d=rulSt.docs[n];const k=rulHits(d,ql);
+    return h('li',{},h('button',{class:'ti',type:'button',id:'rul-'+RULE_DOCS.findIndex(x=>x[0]===n),'aria-current':rulSt.sel===n?'page':null,onclick:()=>{rulSt.sel=n;render();window.scrollTo(0,0)}},h('span',{},l),h('span',{class:'pg'},rulSt.loading[n]?'…':rulSt.err[n]?'!':ql&&d?String(k):'')))})));
+  nav.append(sbtn('↻ Neu aus Drive laden',()=>{rulSt.docs={};rulSt.err={};rulLoad(rulSt.sel).then(rulLoadAll)},{style:'width:100%;margin-top:8px'}),
+    h('p',{class:'note',style:'margin:8px 0 0;font-size:12.5px'},ql?'Die Zahl zeigt die Absätze mit Treffern je Dokument.':'Immer der aktuelle Stand aus Drive.'));
+  const n=rulSt.sel,d=rulSt.docs[n],lab=(RULE_DOCS.find(x=>x[0]===n)||[n,n])[1];let page;
+  if(rulSt.err[n])page=h('article',{class:'jbpage'},h('div',{class:'label'},'Regeln'),h('h2',{style:'margin:4px 0 10px'},lab),h('p',{class:'note',style:'color:var(--shu)'},rulSt.err[n]),row(pbtn('Erneut laden',()=>rulLoad(n),{id:'rulRetry'})));
+  else if(!d)page=h('article',{class:'jbpage'},h('div',{class:'label'},'Regeln'),h('h2',{style:'margin:4px 0 10px'},lab),NOTE('Lädt „'+n+'“ aus Drive …'));
+  else{const body=docRender(d.b);rulMark(body,ql);const hs=[...body.querySelectorAll('h2,h3')];const first=ql?body.querySelector('mark'):null;
+    page=h('article',{class:'jbpage'},h('div',{class:'label'},'Regeln · aus Drive'),hs.length>2?h('div',{class:'pick',style:'margin:6px 0 10px'},hs.slice(0,40).map(x=>h('button',{class:'pill',type:'button',onclick:()=>{const t=document.getElementById(x.id);if(t)t.scrollIntoView({block:'start'})}},x.textContent.slice(0,40)))):null,
+      ql?h('p',{class:'note'},rulHits(d,ql)?rulHits(d,ql)+(rulHits(d,ql)===1?' Absatz':' Absätze')+' mit „'+rulSt.q.trim()+'“. ':'Kein Treffer in diesem Dokument. ',first?sbtn('Zum ersten Treffer',()=>{const m=document.querySelector('.jbpage mark');if(m)m.scrollIntoView({block:'center'})}):null):null,
+      body,h('div',{class:'ft'},h('a',{href:'https://docs.google.com/document/d/'+d.id+'/edit',target:'_blank',rel:'noopener'},'In Google Docs öffnen'),h('span',{},'')))}
+  w.append(h('div',{class:'jb'},page,nav));return w}
 const shrSt={doc:null,loading:false,err:null,sel:0,data:null,dataLoading:false,local:false};
 async function shrLoad(){if(shrSt.loading)return;shrSt.loading=true;shrSt.err=null;render();
   try{const r=await driveCall({action:'doc',dm:drive.dmpw,name:'Die-zehn-Schreine'},3,40000);if(!r.ok)throw r;shrSt.doc=r}catch(e){shrSt.err=dmErr(e,'die Schreine')}
@@ -1449,10 +1478,11 @@ function viewDm(){const w=h('div');
   w.append(h('div',{class:'label'},'観 · Sammlung des Spielleiters'),h('h1',{style:'font-size:32px;margin:6px 0 6px'},'Sammlung (DM)'));
   if(store.mode==='drive'&&!drive.dmpw){const box=h('div',{class:'party'});drivePartyLogin(box);w.append(box);return w}
   if(store.mode==='db'&&!store.owner){w.append(NOTE('Die Sammlung ist nur für den Spielleiter.'));return w}
-  const DT=[['chars','Charaktere'],['stat','Statblocks'],['shrine','Schreine'],['test','Testmodus']];const dt=S.dmTab||'chars';
+  const DT=[['chars','Charaktere'],['stat','Statblocks'],['shrine','Schreine'],['rules','Regeln'],['test','Testmodus']];const dt=S.dmTab||'chars';
   w.append(h('div',{class:'dmtabs',role:'tablist'},DT.map(([k,l])=>h('button',{class:'pill',type:'button',role:'tab',id:'dmTab-'+k,'aria-pressed':String(dt===k),onclick:()=>{S.dmTab=k;render()}},l))));
   if(dt==='stat'){w.append(viewStat());return w}
   if(dt==='shrine'){w.append(viewShrines());return w}
+  if(dt==='rules'){w.append(viewDmRules());return w}
   if(dt==='test'){w.append(viewTestMode());return w}
   if(store.mode==='drive'&&!drive.list){
     if(drive.listErr){w.append(NOTE(drive.listErr),h('div',{class:'addrow'},h('button',{class:'btn',type:'button',onclick:()=>{drive.listErr=null;render()}},'Erneut versuchen'),h('button',{class:'btn ghost',type:'button',onclick:()=>{drive.listErr=null;drive.dmpw='';lsSet(DMPW_LS,null);render()}},'Abmelden')));return w}
