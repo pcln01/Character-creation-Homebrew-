@@ -319,6 +319,12 @@ function gegner(req) {
 
 function dokument(req) {
   if (!istDm(req)) return { ok: false, error: 'forbidden' };
+  if (typeof req.id === 'string' && /^[A-Za-z0-9_-]{20,80}$/.test(req.id)) {
+    try {
+      const f = DriveApp.getFileById(req.id);
+      if (!f.isTrashed() && f.getMimeType() === MimeType.GOOGLE_DOCS) return { ok: true, id: f.getId(), n: f.getName(), b: bloecke(DocumentApp.openById(f.getId()).getBody()) };
+    } catch (e) {}
+  }
   if (typeof req.name !== 'string' || !req.name) return { ok: false, error: 'bad_request' };
   const it = DriveApp.getFilesByName(req.name);
   while (it.hasNext()) {

@@ -861,7 +861,7 @@ sez.onclick=()=>setStyle('ezu');sat.onclick=()=>setStyle('atlas');
 try{const s0=LS.getItem('gk-style');if(s0==='atlas'){style='atlas';sez.setAttribute('aria-pressed','false');sat.setAttribute('aria-pressed','true');legend()}}catch(e){}
 const mk=document.createElement('canvas');mk.width=830;mk.height=625;const mc=mk.getContext('2d',{willReadFrequently:true});mc.setTransform(.5,0,0,.5,0,0);mc.fill(coast);const md=mc.getImageData(0,0,830,625).data;const mask=new Uint8Array(830*625);for(let i=0;i<mask.length;i++)mask[i]=md[i*4+3]>127?1:0;
 mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,830,625);mc.setTransform(.5,0,0,.5,0,0);mc.fill(poly(D.inner));const id2=mc.getImageData(0,0,830,625).data;const inner=new Uint8Array(830*625);for(let i=0;i<inner.length;i++)inner[i]=id2[i*4+3]>127?1:0;
-setZoom(1,830,640);
+setZoom(EMB==='pl'?0:1,830,640);
 setAct(act);
 worker.postMessage({type:'init',mask,inner,peaks:D.peaks,ridges:D.ridges,rivers:D.rivers});
 updateUI();

@@ -282,6 +282,7 @@ const SKILLAB={'Acrobatics':'dex','Animal Handling':'wis','Arcana':'int','Athlet
 const R=Object.fromEntries(DATA.races.map(r=>[r.id,r]));
 const C=Object.fromEntries(DATA.classes.map(c=>[c.id,c]));
 const $=s=>document.querySelector(s);
+{const ap=Element.prototype.append;Element.prototype.append=function(...k){return ap.apply(this,k.filter(x=>x!=null&&x!==false))}}
 const h=(tag,attrs={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(attrs||{})){if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='html')e.innerHTML=v;else e.setAttribute(k,v===true?'':v)}for(const k of kids.flat()){if(k==null||k===false)continue;e.append(k.nodeType?k:document.createTextNode(String(k)))}return e};
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const mod=s=>Math.floor((s-10)/2);
@@ -500,12 +501,26 @@ function lvBox(title,note,...kids){return h('div',{style:'margin-top:18px'},h('h
 function lvRow(label,opts,st,draw,key){key=key||'pick';const pk=h('div',{class:'pick',style:'margin-bottom:6px'});if(label)pk.append(h('span',{style:'font-size:12px;font-weight:700;color:var(--sumi-3);min-width:84px;align-self:center'},label));
   for(const o of opts){const v=typeof o==='string'?o:o.v,l=typeof o==='string'?o:o.l;pk.append(lvPill(l,st.cd[key]===v,()=>{st.cd[key]=st.cd[key]===v?null:v;draw()}))}return pk}
 function lvGrouped(list,arts,st,draw){const box=h('div');for(const a of arts){const o=list.filter(x=>x[0]===a).map(x=>x[1]);if(o.length)box.append(lvRow(a,o,st,draw))}return box}
+const EIGEN_NOTE={Bewegung:'Erst einsetzbar, wenn du sie über mehrere Long Rests ausprobiert und erforscht hast. Wie viele es sind, legt der DM fest oder die Würfel.',Griff:'Erst einsetzbar, wenn du ihn über mehrere Long Rests ausprobiert und erforscht hast. Wie viele es sind, legt der DM fest oder die Würfel.',Talisman:'Der DM legt fest, wie schwer das ist (DC) und wie lange du für die erste Fassung brauchst. Er hat zunächst keinen festen Tier; bei Long Rests kannst du ihn ausbauen.'};
+function eigenOk(c,st,arts){const E=st.cd.eig||{};const nm=(E.name||'').trim();return !!(nm&&(E.text||'').trim()&&(!arts||E.art)&&!((c.dec||{}).eigene||{})[nm])}
+function lvEigen(c,st,draw,arts,typ,lab){const on=st.cd.pick==='__eigen';const E=st.cd.eig=st.cd.eig||{name:'',art:'',text:''};
+  const box=h('div',{style:'margin-top:10px'},h('div',{class:'pick'},lvPill('✎ '+lab+' selbst erschaffen',on,()=>{st.cd.pick=on?null:'__eigen';draw()})));if(!on)return box;
+  const fld=(id,k,ph,area)=>{const el=h(area?'textarea':'input',{id,placeholder:ph,rows:area?'4':null,style:'width:100%'+(area?';padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--paper);font:inherit':'')});el.value=E[k];
+    el.addEventListener('input',()=>{const was=!!E[k].trim();E[k]=el.value;if(was!==!!el.value.trim()){draw();const j=document.getElementById(id);if(j){j.focus();j.setSelectionRange(j.value.length,j.value.length)}}});return el};
+  if(arts)box.append(h('div',{class:'label',style:'margin:10px 0 6px'},'Art'),h('div',{class:'pick'},arts.map(a=>lvPill(a,E.art===a,()=>{E.art=E.art===a?'':a;draw()}))));
+  const dup=E.name.trim()&&((c.dec||{}).eigene||{})[E.name.trim()];
+  box.append(h('div',{class:'field',style:'max-width:420px;margin-top:10px'},h('label',{for:'lv-eName'},'Name'),fld('lv-eName','name','Name')),dup?h('p',{class:'note',style:'color:var(--shu)'},'Diesen Namen hast du schon vergeben.'):null,
+    h('div',{class:'field',style:'margin-top:10px'},h('label',{for:'lv-eText'},'Beschreibung für den DM'),fld('lv-eText','text','Wie funktioniert es, und welche Fähigkeiten und Items nutzt du dafür?',true)),h('p',{class:'note'},EIGEN_NOTE[typ]));return box}
+function eigenApply(c,st,n,typ){const E=st.cd.eig;const nm=E.name.trim();c.dec.eigene={...(c.dec.eigene||{}),[nm]:{typ,art:E.art||'',text:E.text.trim(),lv:n,fertig:false}};return nm}
 function lvChoice(c,n){const d=c.dec||{};const arr=k=>d[k]||[];const odd=n%2===1&&n>=3;
   const pushArr=(k,free)=>({valid:st=>!free.length||!!st.cd.pick,apply:(c,st,L)=>{if(!st.cd.pick)return;c.dec[k]=[...(c.dec[k]||[]),st.cd.pick];L.cd={k,add:st.cd.pick}}});
   switch(c.classId){
     case 'samurai':{
       if([3,6,9,11,13,17].includes(n)){const free=SAM_MOVES.filter(([g,x])=>!arr('bewegungen').includes(x));
-        return{ui:(st,draw)=>lvBox('Neue Bewegung','Eine weitere Bewegung beliebiger Art. Eigene Bewegungen erforschst du mit dem DM und trägst sie im Klasse-Tab ein.',free.length?lvGrouped(free,['Auftakt','Verbindung','Abschluss'],st,draw):h('p',{class:'note'},'Du kennst schon alle Bewegungen aus der Liste.')),...pushArr('bewegungen',free)}}
+        const A=['Auftakt','Verbindung','Abschluss'];
+        return{ui:(st,draw)=>lvBox('Neue Bewegung','Eine weitere Bewegung beliebiger Art, aus der Liste oder selbst erschaffen.',free.length?lvGrouped(free,A,st,draw):h('p',{class:'note'},'Du kennst schon alle Bewegungen aus der Liste.'),lvEigen(c,st,draw,A,'Bewegung','Eigene Bewegung')),
+          valid:st=>st.cd.pick==='__eigen'?eigenOk(c,st,A):(!free.length||!!st.cd.pick),
+          apply:(c,st,L)=>{if(!st.cd.pick)return;const v=st.cd.pick==='__eigen'?eigenApply(c,st,n,'Bewegung'):st.cd.pick;c.dec.bewegungen=[...(c.dec.bewegungen||[]),v];L.cd={k:'bewegungen',add:v}}}}
       if(n===20){const katas=arr('katas').map(k=>k.name).filter(Boolean);
         return{ui:(st,draw)=>{const i=h('input',{id:'lv-kata',value:st.cd.pick||'',placeholder:'Name der Kata'});i.addEventListener('input',()=>{const was=!!(st.cd.pick||'').trim();st.cd.pick=i.value;if(was!==!!i.value.trim()){draw();const j=document.getElementById('lv-kata');if(j){j.focus();j.setSelectionRange(j.value.length,j.value.length)}}});
             return lvBox('Vollendete Schule','Eine Kata deiner Wahl braucht keine Verbindungen mehr; sie zählt stets als mit drei Verbindungen ausgeführt.',katas.length?lvRow('',katas,st,draw):'',h('div',{class:'field',style:'max-width:420px'},i))},
@@ -513,7 +528,10 @@ function lvChoice(c,n){const d=c.dec||{};const arr=k=>d[k]||[];const odd=n%2===1
       return null}
     case 'yokaihunter':{
       if([6,11,17].includes(n)){const free=YH_GRIFFE.filter(([g,x])=>!arr('griffe').includes(x));
-        return{ui:(st,draw)=>lvBox('Neuer Griff','Ein weiterer Griff beliebiger Art.',free.length?lvGrouped(free,['Anschlag','Hetze','Riss'],st,draw):h('p',{class:'note'},'Du kennst schon alle Griffe aus der Liste.')),...pushArr('griffe',free)}}
+        const A=['Anschlag','Hetze','Riss'];
+        return{ui:(st,draw)=>lvBox('Neuer Griff','Ein weiterer Griff beliebiger Art, aus der Liste oder selbst erschaffen.',free.length?lvGrouped(free,A,st,draw):h('p',{class:'note'},'Du kennst schon alle Griffe aus der Liste.'),lvEigen(c,st,draw,A,'Griff','Eigenen Griff')),
+          valid:st=>st.cd.pick==='__eigen'?eigenOk(c,st,A):(!free.length||!!st.cd.pick),
+          apply:(c,st,L)=>{if(!st.cd.pick)return;const v=st.cd.pick==='__eigen'?eigenApply(c,st,n,'Griff'):st.cd.pick;c.dec.griffe=[...(c.dec.griffe||[]),v];L.cd={k:'griffe',add:v}}}}
       return null}
     case 'sohei':{
       if(!odd)return null;const free=SOHEI_WEG.filter(x=>!arr('weg').includes(x));
@@ -524,9 +542,9 @@ function lvChoice(c,n){const d=c.dec||{};const arr=k=>d[k]||[];const odd=n%2===1
       const free=TALIS.filter(([t,x])=>t<=maxT&&!kn.includes(x));const up=known.filter(r=>r.name&&(+r.verb||0)<5);
       return{ui:(st,draw)=>{const box=h('div');for(let t=1;t<=maxT;t++){const o=free.filter(([tt])=>tt===t).map(([,x])=>({v:'N:'+x,l:x}));if(o.length)box.append(lvRow('Tier '+t,o,st,draw))}
           if(up.length)box.append(lvRow('Verbessern',up.map(r=>({v:'V:'+r.name,l:r.name+' ('+(+r.verb||0)+' → '+((+r.verb||0)+1)+')'})),st,draw));
-          return lvBox('Talisman-Wahl','Lerne einen neuen Talisman (bis Tier '+maxT+') oder verbessere einen bekannten.',box)},
-        valid:st=>(!free.length&&!up.length)||!!st.cd.pick,
-        apply:(c,st,L)=>{const p=st.cd.pick;if(!p)return;const nm=p.slice(2);c.dec.talismane=[...(c.dec.talismane||[])];
+          return lvBox('Talisman-Wahl','Lerne einen neuen Talisman (bis Tier '+maxT+'), verbessere einen bekannten oder erschaffe einen eigenen.',box,lvEigen(c,st,draw,null,'Talisman','Eigenen Talisman'))},
+        valid:st=>st.cd.pick==='__eigen'?eigenOk(c,st,null):((!free.length&&!up.length)||!!st.cd.pick),
+        apply:(c,st,L)=>{let p=st.cd.pick;if(!p)return;if(p==='__eigen')p='N:'+eigenApply(c,st,n,'Talisman');const nm=p.slice(2);c.dec.talismane=[...(c.dec.talismane||[])];
           if(p[0]==='N'){c.dec.talismane.push({name:nm,verb:0});L.cd={k:'talismane',addObj:'name',v:nm}}
           else{const i=c.dec.talismane.findIndex(r=>r.name===nm);if(i>=0){c.dec.talismane[i]={...c.dec.talismane[i],verb:(+c.dec.talismane[i].verb||0)+1};L.cd={k:'talismane',verbOf:nm}}}}}}
     case 'kamikagari':{
@@ -1197,7 +1215,12 @@ function armorTypes(st){const t=(C[st.classId].basics['Armor Proficiencies']||''
   if(armorOpts(st.classId)){const a=(st.dec.armor||'').toLowerCase();if(/light/.test(a))out.push('light');if(/medium/.test(a))out.push('medium');if(/heavy/.test(a))out.push('heavy')}
   else{if(/light/.test(t))out.push('light');if(/medium/.test(t))out.push('medium');if(/heavy/.test(t))out.push('heavy')}return out}
 function shieldOk(st){return /shield/i.test(C[st.classId].basics['Armor Proficiencies']||'')}
-function gearInit(st){const k=st.classId+'|'+st.raceId+'|'+JSON.stringify(st.dec||{})+'|'+JSON.stringify(st.gearPick||{});if(st.gw&&st.gwKey===k)return;st.gwKey=k;const pk=gearPkg(st,st.gearPick||{});st.gw=pk.filter(isW);st.ga=pk.find(isBody)||'';st.gs=pk.some(isShield)}
+function gearDecK(st){const D=st.dec||{};return JSON.stringify([D.haltung,D.armor,D.fokus,D.tengu,D.nprof])}
+function gearInit(st){const base=st.classId+'|'+st.raceId+'|'+JSON.stringify(st.gearPick||{});const dk=gearDecK(st);if(st.gw&&st.gwBase===base&&st.gwDec===dk)return;
+  const pk=gearPkg(st,st.gearPick||{});const fresh=!st.gw||st.gwBase!==base||!st.gwUser;st.gwBase=base;st.gwDec=dk;
+  if(fresh){st.gw=pk.filter(isW);st.ga=pk.find(isBody)||'';st.gs=pk.some(isShield);st.gwUser=false;return}
+  st.gw=st.gw.filter(n=>gearProfOk(st,n)).slice(0,gearCap(st));if(!st.gw.length)st.gw=pk.filter(isW);
+  if(st.ga&&!armorTypes(st).includes(ITEM[st.ga].armor.type))st.ga=pk.find(isBody)||'';if(st.gs&&!shieldOk(st))st.gs=false}
 function tenguW(st){const n=st.raceId==='tengu'&&st.dec&&st.dec.tengu;return n&&ITEM[n]?n:null}
 function gearList(st){const tw=tenguW(st);const L=gearList0(st);if(tw&&!L.includes(tw)){L.unshift(tw);if(isBow(tw)&&!L.includes('Pfeile (20)')&&ITEM['Pfeile (20)'])L.push('Pfeile (20)')}return L}
 function gearList0(st){const g=GEAR[st.classId];if(!g)return[];gearInit(st);const pk=gearPkg(st,st.gearPick||{});
@@ -1208,10 +1231,10 @@ function gearStep(d,st,draw){const g=GEAR[st.classId];if(!g)return;st.gearPick=s
   box.append(h('h3',{style:'font-size:18px;margin-bottom:4px'},'Startausrüstung'),h('p',{class:'note'},'Vorausgewählt ist das Startpaket aus deinem Klassendokument. Waffen und Rüstung darfst du tauschen.'));
   for(const ch of(g.choose||[]).filter(c=>!gearFreeK(st).includes(c.k)))box.append(h('div',{class:'label',style:'margin:10px 0 6px'},ch.l),h('div',{class:'pick'},ch.opts.map(([l])=>h('button',{class:'pill',type:'button','aria-pressed':String(st.gearPick[ch.k]===l),onclick:()=>{st.gearPick[ch.k]=st.gearPick[ch.k]===l?null:l;draw()}},l))));
   const cap=gearCap(st);const ws=DATA.items.filter(i=>i.cat==='Waffe'&&gearProfOk(st,i.n)).map(i=>i.n);
-  if(cap){box.append(h('div',{class:'label',style:'margin:10px 0 6px'},`Startwaffen · bis zu ${cap} (${st.gw.length} gewählt)`),h('div',{class:'pick'},ws.map(n=>{const on=st.gw.includes(n);return h('button',{class:'pill',type:'button','aria-pressed':String(on),id:'gw-'+n,disabled:!on&&st.gw.length>=cap,onclick:()=>{st.gw=on?st.gw.filter(x=>x!==n):[...st.gw,n];draw()}},n+' · '+ITEM[n].w+' lb.')})),h('p',{class:'note'},'Nur Waffen, die du beherrschst.'+(ws.some(isBow)?' Zu einem Bogen gibt es 20 Pfeile dazu.':'')))}
+  if(cap){box.append(h('div',{class:'label',style:'margin:10px 0 6px'},`Startwaffen · bis zu ${cap} (${st.gw.length} gewählt)`),h('div',{class:'pick'},ws.map(n=>{const on=st.gw.includes(n);return h('button',{class:'pill',type:'button','aria-pressed':String(on),id:'gw-'+n,disabled:!on&&st.gw.length>=cap,onclick:()=>{st.gw=on?st.gw.filter(x=>x!==n):[...st.gw,n];st.gwUser=true;draw()}},n+' · '+ITEM[n].w+' lb.')})),h('p',{class:'note'},'Nur Waffen, die du beherrschst.'+(ws.some(isBow)?' Zu einem Bogen gibt es 20 Pfeile dazu.':'')))}
   const at=armorTypes(st);if(at.length){const bodies=Object.keys(ITEM).filter(n=>isBody(n)&&at.includes(ITEM[n].armor.type));
-    box.append(h('div',{class:'label',style:'margin:10px 0 6px'},'Startrüstung'),h('div',{class:'pick'},[...bodies.map(n=>h('button',{class:'pill',type:'button','aria-pressed':String(st.ga===n),id:'ga-'+n,onclick:()=>{st.ga=n;draw()}},`${n} · ${ITEM[n].armor.type[0].toUpperCase()+ITEM[n].armor.type.slice(1)} · AC ${ITEM[n].armor.base} · ${ITEM[n].w} lb.`)),h('button',{class:'pill',type:'button','aria-pressed':String(!st.ga),id:'ga-none',onclick:()=>{st.ga='';draw()}},'Keine Rüstung')]))}
-  if(shieldOk(st)){const sh=Object.keys(ITEM).find(isShield);if(sh)box.append(h('div',{class:'pick',style:'margin-top:8px'},h('button',{class:'pill',type:'button','aria-pressed':String(!!st.gs),id:'gs',onclick:()=>{st.gs=!st.gs;draw()}},sh+' (Schild) · '+ITEM[sh].w+' lb.')))}
+    box.append(h('div',{class:'label',style:'margin:10px 0 6px'},'Startrüstung'),h('div',{class:'pick'},[...bodies.map(n=>h('button',{class:'pill',type:'button','aria-pressed':String(st.ga===n),id:'ga-'+n,onclick:()=>{st.ga=n;st.gwUser=true;draw()}},`${n} · ${ITEM[n].armor.type[0].toUpperCase()+ITEM[n].armor.type.slice(1)} · AC ${ITEM[n].armor.base} · ${ITEM[n].w} lb.`)),h('button',{class:'pill',type:'button','aria-pressed':String(!st.ga),id:'ga-none',onclick:()=>{st.ga='';st.gwUser=true;draw()}},'Keine Rüstung')]))}
+  if(shieldOk(st)){const sh=Object.keys(ITEM).find(isShield);if(sh)box.append(h('div',{class:'pick',style:'margin-top:8px'},h('button',{class:'pill',type:'button','aria-pressed':String(!!st.gs),id:'gs',onclick:()=>{st.gs=!st.gs;st.gwUser=true;draw()}},sh+' (Schild) · '+ITEM[sh].w+' lb.')))}
   const list=gearList(st);const tw=tenguW(st);box.append(h('p',{class:'note',style:'margin-top:10px'},h('b',{},'Du bekommst: '),list.length?list.join(', '):'—'),tw?h('p',{class:'note'},'Tengu: Deine Bergschule-Waffe ('+tw+') bekommst du zusätzlich.'):null);d.append(box)}
 function gearValid(st){const g=GEAR[st.classId];if(!g)return true;gearInit(st);if(!(g.choose||[]).filter(c=>!gearFreeK(st).includes(c.k)).every(ch=>(st.gearPick||{})[ch.k]))return false;return st.gw.length<=gearCap(st)&&(st.gw.length>0||st.classId==='hanyo')}
 function gearApply(c,st){const L=gearList(st);for(const n of L)addItem(c,ITEM[n]);const rk=n=>isBody(n)?0:isShield(n)?1:2;
@@ -1227,8 +1250,9 @@ const EL_ART={Bewegung:['Auftakt','Verbindung','Abschluss'],Griff:['Anschlag','H
 const SCHOOLS=['Seiten-ryū','Niten Ichi-ryū'];function schoolsOf(c){return[...new Set([...(c.dec&&c.dec.schulen||[]),...ce(c,'Schule').map(e=>e.name).filter(n=>SCHOOLS.includes(n))])]}
 function ce(c,typ){return(ovOf(c).elements||[]).filter(e=>!typ||e.typ===typ)}
 function titelOf(c){return ovOf(c).titel||[]}
-function ceText(c,name){const e=(ovOf(c).elements||[]).find(x=>x.name===name);return e?e.text:''}
-function ceArt(c,name){const e=(ovOf(c).elements||[]).find(x=>x.name===name);return e?e.art:''}
+function ownE(c,name){return((c&&c.dec||{}).eigene||{})[name]}
+function ceText(c,name){const e=(ovOf(c).elements||[]).find(x=>x.name===name);if(e)return e.text;const o=ownE(c,name);return o?(o.fertig?'':'In Erforschung, noch nicht einsetzbar. ')+o.text:''}
+function ceArt(c,name){const e=(ovOf(c).elements||[]).find(x=>x.name===name);if(e)return e.art;const o=ownE(c,name);return o?o.art:''}
 function dmTrackers(c){const o=ovOf(c);const out=[];
   for(const e of o.elements||[])if(+e.uses>0)out.push({k:'ce:'+e.id,l:e.name,max:+e.uses,reset:e.reset||'long',n:'Vom Spielleiter · '+e.typ});
   for(const r of o.races||[])for(const t of r.traits||[])if(+t.uses>0&&(+t.lv||1)<=c.level)out.push({k:'cr:'+r.id+':'+t.id,l:t.name+' · '+r.name,max:+t.uses,reset:t.reset||'long',n:'Vom Spielleiter · ab Stufe '+(+t.lv||1)});
@@ -1438,10 +1462,10 @@ window.addEventListener('message',e=>{const d=e.data;if(!d||typeof d!=='object')
   else if(d.type==='gk-ready'){mapSt.ready[k]=true;mapPost(k)}
   else if(d.type==='gk-state'&&k==='dm'){mapSt.state=d.state;mapPost('pl');clearTimeout(mapSt.saveT);
     if(store.mode==='drive'&&drive.dmpw)mapSt.saveT=setTimeout(()=>driveCall({action:'dmset',dm:drive.dmpw,key:'karte',value:mapSt.state}).then(r=>{if(!r.ok)throw r;setStatus('<b>Gespeichert</b> · Kartenstand in Google Drive')}).catch(()=>toast('Kartenstand nur in diesem Browser gespeichert')),800)}});
-const RULE_DOCS=[['Kampagne-Das-gebrochene-Siegel','Kampagne'],['Die-zehn-Schreine','Die zehn Schreine'],['Mitama','Mitama'],['Ōtomos-Untote-Flut','Ōtomos Untote Flut'],['Aussenposten-und-Downtime','Außenposten und Downtime'],['Aussenposten-Erweiterungen (Entwurf)','Außenposten-Erweiterungen (Entwurf)'],['Unklare-Regeln-Pruefliste','Unklare Regeln (Prüfliste)'],['Kampagnen-CR-Skala','Kampagnen-CR-Skala']];
+const RULE_DOCS=[['Kampagne-Das-gebrochene-Siegel','Kampagne','1H1tUpjHHyg68VScEvEyaWqxWQt00DmN3rDP3BfGWREI'],['Die-zehn-Schreine','Die zehn Schreine','1ly4jsYEOwo3cPhj07LJbe2zuQ4P_svD7r0oXnkEYxes'],['Die-Schuld-der-Clans','Die Schuld der Clans','1-J9kKVj2kg_a5o31V1odd3ZPS5CCrCWykkdyCTb0MSg'],['Mitama','Mitama','1zuqhwGjwTOoLAuhW2iMhLuxZlp6aXGojP1PmZAxP7js'],['Ōtomos-Untote-Flut','Ōtomos Untote Flut','1ySNbFZqHiPBROlU4r3JtjYb3jsyxP122VdKZF5_C89E'],['Vier-mythologische-Begegnungen','Vier mythologische Begegnungen','1ipMD-GfZCAleKpP2Vk4W2wEJoLjVdn0oCWPsICjQvu8'],['Aussenposten-und-Downtime','Außenposten und Downtime','1yymWrkvMeHypf4eNymoCqitx7NhlZOL4OngR4Ava0rc'],['Aussenposten-Erweiterungen (Entwurf)','Außenposten-Erweiterungen (Entwurf)','1jPTR4nlBod5QHSXt_YVHrBt0O4RunM2KvFPCzKS71uU'],['Handwerk-und-Sammeln','Handwerk und Sammeln','1n6LaAjzSUM6DFZVVRjMvKZIavn9waJOxHS-d50olkqg'],['Weapon Mastery','Weapon Mastery','1-F5GBd1ed3Y8WjxYZ0mP1MGLnZlULiaaEsX2xgTRpbA'],['Titel','Titel','1crdoky-t4bnEpVyt7zuJNxp7ILMgi8npfcc8LnIyH0Y'],['Unklare-Regeln-Pruefliste','Unklare Regeln (Prüfliste)','1psOVCHb06DDxN6G89fVh5HBgUfbxJjTEXgO5GY3AqA4'],['Kampagnen-CR-Skala','Kampagnen-CR-Skala','1ZrKL3l8egIQ0OPW0aikfwhKNTnsptlszMuZ6104Zxqo']];
 const rulSt={docs:{},err:{},loading:{},sel:RULE_DOCS[0][0],q:''};
 async function rulLoad(n){if(rulSt.loading[n])return;rulSt.loading[n]=true;delete rulSt.err[n];render();
-  try{const r=await driveCall({action:'doc',dm:drive.dmpw,name:n},3,40000);if(!r.ok)throw r;rulSt.docs[n]=r}catch(e){rulSt.err[n]=dmErr(e,'die Regeldokumente')}
+  try{const r=await driveCall({action:'doc',dm:drive.dmpw,name:n,id:(RULE_DOCS.find(x=>x[0]===n)||[])[2]},3,40000);if(!r.ok)throw r;rulSt.docs[n]=r}catch(e){rulSt.err[n]=dmErr(e,'die Regeldokumente')}
   rulSt.loading[n]=false;render()}
 async function rulLoadAll(){for(const[n]of RULE_DOCS)if(!rulSt.docs[n]&&!rulSt.err[n])await rulLoad(n)}
 function rulHits(d,q){if(!d||!q)return 0;let k=0;for(const x of d.b||[]){const t=x.t==='table'?(x.rows||[]).flat().join(' '):(x.s||'');if(t.toLowerCase().includes(q))k++}return k}
@@ -1880,6 +1904,11 @@ function openShrine(c){modal(d=>{const kk=c.classId==='kamikagari';
 function decSet(k,v){upd(c=>{R_(c);c.dec[k]=v})}
 function choiceRow(c,k,label,opts,note){const v=(c.dec||{})[k];return h('div',{style:'margin-bottom:16px'},h('div',{class:'label',style:'margin-bottom:6px'},label),h('div',{class:'pick'},opts.map(o=>{const tp=tipFor(o,c);return h('button',{class:'pill',type:'button','aria-pressed':String(v===o),'data-tip':tp||null,'data-tip-h':tp?o:null,onclick:()=>decSet(k,v===o?null:o)},o)})),note?h('p',{class:'note'},note):null)}
 function textRow(c,k,label,ph){const i=h('input',{id:'dec-'+k,value:(c.dec||{})[k]||'',placeholder:ph||'',style:'width:100%;max-width:420px;padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--paper)'});i.addEventListener('change',()=>decSet(k,i.value));return h('div',{class:'field',style:'margin-bottom:16px'},h('label',{for:'dec-'+k},label),i)}
+function ownList(c,typ){const E=Object.entries((c.dec||{}).eigene||{}).filter(([,o])=>o.typ===typ);if(!E.length)return null;
+  return h('div',{style:'margin-bottom:18px'},h('div',{class:'label',style:'margin-bottom:6px'},'Selbst erschaffen · '+E.length),...E.map(([nm,o])=>h('div',{class:'feat',style:'margin-bottom:8px'},
+    h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},h('b',{},nm),o.art?h('span',{class:'chip'},o.art):null,h('span',{class:'chip'+(o.fertig?'':' shu')},o.fertig?'erforscht':'in Erforschung'),
+      h('label',{style:'display:flex;gap:6px;align-items:center;margin-left:auto;font-size:13px'},(()=>{const cb=h('input',{type:'checkbox',id:'own-'+nm});cb.checked=!!o.fertig;cb.addEventListener('change',()=>upd(c=>{R_(c);c.dec.eigene={...c.dec.eigene,[nm]:{...c.dec.eigene[nm],fertig:cb.checked}}}));return cb})(),'Erforscht, einsetzbar')),
+    h('p',{class:'note',style:'margin:4px 0 0'},o.text))),h('p',{class:'note'},'Den Haken setzt du, wenn der DM sagt, dass die Erforschung abgeschlossen ist.'))}
 function pickRow(c,k,label,opts,limit,note){const sel=(c.dec||{})[k]||[];const custom=sel.filter(s=>!opts.some(o=>o.n===s));
   const wrap=h('div',{style:'margin-bottom:18px'},h('div',{class:'label',style:'margin-bottom:6px'},`${label} · ${sel.length} von ${limit}`));
   const pk=h('div',{class:'pick'});for(const o of opts){const on=sel.includes(o.n);const tp=o.t||tipFor(o.n,c);pk.append(h('button',{class:'pill',type:'button','aria-pressed':String(on),'data-tip':tp||null,'data-tip-h':tp?o.n:null,disabled:(!on&&(sel.length>=limit||(o.min&&o.min>c.level))),onclick:()=>decSet(k,on?sel.filter(x=>x!==o.n):[...sel,o.n])},(o.g?o.g+': ':'')+o.n+(o.min&&o.min>c.level?' (St. '+o.min+')':'')))}
@@ -1888,7 +1917,7 @@ function pickRow(c,k,label,opts,limit,note){const sel=(c.dec||{})[k]||[];const c
   if(note)wrap.append(h('p',{class:'note'},note));return wrap}
 function listRow(c,k,label,fields,limit,note){const rows=(c.dec||{})[k]||[];const wrap=h('div',{style:'margin-bottom:18px'},h('div',{class:'label',style:'margin-bottom:6px'},label+(limit!=null?` · ${rows.length} von ${limit}`:` · ${rows.length}`)));
   const tb=h('div',{class:'inv'});rows.forEach((r,i)=>{const line=h('div',{class:'lrow'});
-    for(const f of fields){let el;if(f.opts){el=h('select',{'aria-label':f.l},h('option',{value:''},f.l),f.opts.map(o=>h('option',{value:o,selected:r[f.k]===o},o)))}else if(f.num){el=h('input',{type:'number',min:String(f.min??0),max:f.max!=null?String(f.max):null,value:r[f.k]??(f.min??0),'aria-label':f.l,class:'num'})}else el=h('input',{value:r[f.k]||'',placeholder:f.l,'aria-label':f.l});
+    for(const f of fields){let el;if(f.opts){const os=r[f.k]&&!f.opts.includes(r[f.k])?[...f.opts,r[f.k]]:f.opts;el=h('select',{'aria-label':f.l},h('option',{value:''},f.l),os.map(o=>h('option',{value:o,selected:r[f.k]===o},o)))}else if(f.num){el=h('input',{type:'number',min:String(f.min??0),max:f.max!=null?String(f.max):null,value:r[f.k]??(f.min??0),'aria-label':f.l,class:'num'})}else el=h('input',{value:r[f.k]||'',placeholder:f.l,'aria-label':f.l});
       el.addEventListener('change',()=>upd(c=>{R_(c);const a=[...(c.dec[k]||[])];a[i]={...a[i],[f.k]:f.num?Math.max(f.min??0,Math.min(f.max??999,+el.value||0)):el.value};c.dec[k]=a}));
       line.append(h('label',{class:'lf'+(f.wide?' wide':'')},h('span',{},f.l),el))}
     if(r._extra)line.append(r._extra);
@@ -1955,18 +1984,19 @@ function viewClass(c){R_(c);const l=c.level,m=mods(c),d=c.dec,w=h('div');const c
   const box=h('div');
   switch(c.classId){
     case 'samurai':{box.append(choiceRow(c,'haltung','Haltung',['Ittō','Nitō'],'Wechsel bei einer Short oder Long Rest frei, im Kampf kostet er eine Action.'),textRow(c,'schule','Name deiner Schule','z. B. Kaede-ryū'),
-      pickRow(c,'bewegungen','Bewegungen',SAM_MOVES.map(([g,n])=>({g,n})),lvMax(l,[[1,3],[3,4],[6,5],[9,6],[11,7],[13,8],[17,9]]),'Zu Beginn eine je Art (Auftakt, Verbindung, Abschluss). Eigene Bewegungen musst du mit dem DM erforschen.'),
+      pickRow(c,'bewegungen','Bewegungen',SAM_MOVES.map(([g,n])=>({g,n})),lvMax(l,[[1,3],[3,4],[6,5],[9,6],[11,7],[13,8],[17,9]]),'Zu Beginn eine je Art (Auftakt, Verbindung, Abschluss). Eigene Bewegungen musst du mit dem DM erforschen.'),ownList(c,'Bewegung'),
       ...(l>=20?[textRow(c,'vollendet','Vollendete Schule · Kata ohne Verbindungen','Name der Kata')]:[]),
       listRow(c,'katas','Katas',[{k:'name',l:'Name'},{k:'folge',l:'Folge (Auftakt → Verbindungen → Abschluss)',wide:true}],null),
       listRow(c,'eide','Eide',[{k:'text',l:'Wortlaut',wide:true},{k:'stufe',l:'Stufe',opts:['Klein','Groß','Todeseid']},{k:'status',l:'Status',opts:['aktiv','erfüllt','gebrochen']}],null,`Gleichzeitig aktiv: höchstens ${lvMax(l,[[1,1],[7,2],[15,3]])}. Klein: +2 AC, Bruch 2 Soul HP · Groß: +2d8 Schaden, Bruch 5 Soul HP · Todeseid: Advantage, Bruch Soul HP auf 0 und Kegare.`),
       schoolsOf(c).length?h('div',{class:'feat'},h('b',{},'Erlernte Schulen: '),schoolsOf(c).join(', '),h('p',{class:'note',style:'margin:4px 0 0'},'Die Techniken stehen unter Regeln und im Kampf bei der Kata.')):null);break}
     case 'yokaihunter':{box.append(choiceRow(c,'fokus','Waffenfokus',['Bogen','Klinge']),textRow(c,'stil','Name deines Jagdstils'),
-      pickRow(c,'griffe','Griffe',YH_GRIFFE.map(([g,n])=>({g,n})),lvMax(l,[[1,3],[6,4],[11,5],[17,6]]),'Auf Stufe 1 je ein Anschlag, eine Hetze und ein Riss.'),
+      pickRow(c,'griffe','Griffe',YH_GRIFFE.map(([g,n])=>({g,n})),lvMax(l,[[1,3],[6,4],[11,5],[17,6]]),'Auf Stufe 1 je ein Anschlag, eine Hetze und ein Riss.'),ownList(c,'Griff'),
       h('p',{class:'note'},'Dein Jagdbuch steht im Reiter „Jagdbuch“.'));break}
     case 'sohei':{const used=(d.weg||[]).length+(d.optB||0);box.append(pickRow(c,'weg','Der eigene Weg · Option A',SOHEI_WEG.map(n=>({n})),Math.max(0,oddCount(l)-(d.optB||0)),`Auf jeder ungeraden Stufe eine Wahl: ${used} von ${oddCount(l)} getroffen.`),
       h('div',{style:'margin-bottom:16px'},h('div',{class:'label'},'Option B · Mehr Kapazität (+5 je Wahl)'),h('div',{class:'row',style:'display:flex;gap:8px;align-items:center;margin-top:6px'},h('button',{class:'btn ghost small',type:'button',disabled:!(d.optB>0),onclick:()=>decSet('optB',Math.max(0,(d.optB||0)-1))},'−'),h('b',{},d.optB||0),h('button',{class:'btn ghost small',type:'button',disabled:used>=oddCount(l),onclick:()=>decSet('optB',(d.optB||0)+1)},'+'))));break}
     case 'schreinpriester':{const maxTier=lvMax(l,[[1,1],[5,2],[9,3],[13,4],[17,5]]);const rows=d.talismane||[];const used=rows.length+rows.reduce((s,r)=>s+(+r.verb||0),0);
       box.append(listRow(c,'talismane','Talismane',[{k:'name',l:'Talisman',opts:TALIS.filter(([t])=>t<=maxTier).map(([t,n])=>n)},{k:'verb',l:'Verbesserungen',num:true,min:0,max:5}],null,`Talisman-Wahlen: ${used} von ${oddCount(l)} (jede ungerade Stufe: neuer Talisman oder eine Verbesserung). Verfügbar bis Tier ${maxTier}.`),
+        ownList(c,'Talisman'),
         listRow(c,'geister','Bekannte Geister',[{k:'name',l:'Name',wide:true},{k:'schrein',l:'Schrein'}],null,'Geisternamen sammelst du mit einem Ritus an einem nicht verdorbenen Schrein (ab Stufe 6).'));break}
     case 'kamikagari':{const maxR=lvMax(l,[[1,1],[4,2],[6,3],[8,4],[10,5],[12,6],[14,7],[16,8],[18,9],[20,10]]);const maxG=lvMax(l,[[1,1],[5,2],[10,3],[15,4],[20,5]]);const rows=d.goetter||[];
       box.append(choiceRow(c,'kanal','Kanalisiert',rows.map(r=>r.gott).filter(Boolean),'Wechsel als Bonus Action. Die erste passive Fähigkeit jedes Gottes wirkt immer.'),h('p',{class:'note'},'Götter, Social Links und gebrochene Tabus stehen im Reiter „Social Links“.'));break}
