@@ -370,7 +370,8 @@ function renderLines(lines){const out=h('div',{class:'txt'});let tb=null;
 
 /* ---------- views ---------- */
 function render(){try{renderMain()}finally{mapSync()}}
-function renderMain(){renderRoster();const m=$('#main');m.textContent='';
+function renameOld(){let ch=false;const fix=v=>{if(v==='Gaming Set'){ch=true;return'Gambling Set'}if(Array.isArray(v))return v.map(fix);if(v&&typeof v==='object'){for(const k of Object.keys(v))v[k]=fix(v[k]);return v}return v};for(const c of S.chars||[]){fix(c.inv);fix(c.dec);fix(c.notes)}if(ch)save()}
+function renderMain(){renameOld();renderRoster();const m=$('#main');m.textContent='';
   if(TEST)m.append(h('div',{class:'testbar',role:'status'},h('b',{},'試 Testmodus'),h('span',{},'Charakter hier landen nicht in Google Drive und nicht in der Gruppenansicht.'),h('button',{class:'btn ghost small',type:'button',id:'testOff',onclick:()=>setTest(false)},'Testmodus beenden')));
   if(S.dm){m.append(viewDm());return}
   if(S.party){m.append(viewParty());return}
