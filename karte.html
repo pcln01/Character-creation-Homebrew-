@@ -70,6 +70,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--water);outline-
 .waves{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .waves button,.st button{font:500 14px/1 "Zen Kaku Gothic New",sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:6px;padding:0 12px;min-height:38px;cursor:pointer}
 .waves button:hover,.st button:hover{border-color:var(--ink)}
+.rev .shr button[aria-pressed="true"]{background:var(--shu,#b0302a);color:#fff;border-color:transparent}
+.emb-pl .rev{display:none}
 .shr{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:8px 22px}
 .shr>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}
 .shr b{font:700 15px/1.25 "Shippori Mincho B1",serif}
@@ -250,6 +252,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--water);outline-
 <div class="flood" id="outpost" hidden></div>
 <div class="flood" id="flood" hidden></div>
 </section>
+<section class="a2 rev" id="rev" hidden>
+<h2>Für Spieler aufdecken</h2>
+<p>Diese Orte stehen nur auf deiner Karte. Deckst du einen auf, erscheint er mit seinem Symbol auch auf der Spielerkarte. Verbergen nimmt ihn wieder weg.</p>
+<div class="shr" id="revList"></div>
+</section>
 <div class="places" id="places"></div>
 <div class="legend" id="legend"></div>
 <div class="notes">
@@ -351,7 +358,7 @@ onmessage=e=>{const m=e.data;if(m.type==='init')init(m);else if(m.type==='render
 const EMB=new URLSearchParams(location.search).get('embed');document.documentElement.classList.toggle('emb',!!EMB);document.documentElement.classList.toggle('emb-pl',EMB==='pl');
 let gkApplying=false,gkEmitT=0;
 const gkEmit=()=>{clearTimeout(gkEmitT);gkEmitT=setTimeout(()=>{try{if(window.gkState)parent.postMessage({type:'gk-state',state:window.gkState()},'*')}catch(e){}},400)};
-const LS=EMB==='pl'?{getItem:()=>null,setItem(){}}:{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>{localStorage.setItem(k,v);if(EMB==='dm'&&!gkApplying&&/^gk-(act|shrines2|flood|outpost)$/.test(k))gkEmit()}};
+const LS=EMB==='pl'?{getItem:()=>null,setItem(){}}:{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>{localStorage.setItem(k,v);if(EMB==='dm'&&!gkApplying&&/^gk-(act|shrines2|flood|outpost|rev)$/.test(k))gkEmit()}};
 {
 const D=JSON.parse(document.getElementById('data').textContent);
 const WW=D.W,HH=D.H,LEVELW=[WW,560,190],NAMES=['Übersicht','Regionalkarte','Detailkarte'];
@@ -371,6 +378,9 @@ const ROADS_MAIN=D.roads.filter(r=>!isKume(r)),ROADS_TRAIL=D.roads.filter(isKume
 const rivers=D.rivers.map(smooth),roads=ROADS_MAIN.map(smooth),trails=ROADS_TRAIL.map(smooth),rice=poly(D.rice);
 let style='ezu',mode='pl',showRes=true,view={x:0,y:0,w:WW,h:HH,level:0},ZL=[1,1.35,1.7,2.2],zi=1,reqId=0,ready=false,lastSpots=[],HIT=[],openPlace=null;
 const vis=l=>l==='all'||l===mode||((l==='act2'||l==='op')&&act===2);
+let REV=new Set();try{REV=new Set(JSON.parse(LS.getItem('gk-rev')||'[]'))}catch(e){}
+const visL=l=>vis(l.layer)||(l.layer==='dm'&&REV.has(l.t));
+const visS=o=>vis(o.layer)||(o.layer==='dm'&&D.labels.some(l=>l.layer==='dm'&&REV.has(l.t)&&(l.sym===o||Math.hypot(l.x-o.x,l.y-o.y)<40)));
 const FS={cap:15,town:13.5,shr:13.5,vil:12.5,story:13,dm:13.5,water:13.5,open:13,res:11.5};
 const PRI={cap:10,shr:9,town:8,dm:7.5,open:7,story:6,vil:5,water:4,res:2};
 const FONT=(c,fs)=>c==='res'?`500 ${fs}px "Zen Kaku Gothic New",sans-serif`:`${c==='story'||c==='water'||c==='open'?'italic ':''}${c==='vil'||c==='water'?'500':c==='cap'||c==='dm'?'800':'700'} ${fs}px "Shippori Mincho B1",serif`;
@@ -413,7 +423,7 @@ function pattern(kind,dpr){const key=kind+dpr;if(patCache[key])return patCache[k
  return patCache[key]=pc}
 function drawOverlay(c,v,W,H,dpr){
  const sx=W/v.w,lvl=v.level;
- L0S=new Set(D.labels.filter(l=>l.sym&&vis(l.layer)&&lvMin(l)===0).map(l=>l.sym));
+ L0S=new Set(D.labels.filter(l=>l.sym&&visL(l)&&lvMin(l)===0).map(l=>l.sym));
  c.setTransform(sx,0,0,sx,-v.x*sx,-v.y*sx);
  const px=dpr/sx;
  for(const k of ['broad','conifer','mixed']){c.save();c.clip(forests[k]);c.fillStyle='rgba(70,130,55,.13)';c.fill(forests[k]);c.setTransform(1,0,0,1,0,0);c.fillStyle=c.createPattern(pattern(k,dpr),'repeat');c.fillRect(0,0,W,H);c.restore();c.setTransform(sx,0,0,sx,-v.x*sx,-v.y*sx);c.strokeStyle='rgba(93,138,74,.6)';c.lineWidth=.7*px;c.stroke(forests[k])}
@@ -429,11 +439,11 @@ function drawOverlay(c,v,W,H,dpr){
  const CW=W/dpr,CH=H/dpr,s=sx/dpr,toS=(x,y)=>[(x-v.x)*s,(y-v.y)*s];
  if(act===2)act2Under(c,v,toS,s,CW,CH,dpr);
  const boxes=uiBoxes(),hit=(b)=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
- const syms=D.syms.filter(o=>vis(o.layer)&&lvl>=symLevel(o)&&(o.k!=='res'||showRes)).map(o=>{const [x,y]=toS(o.x,o.y);return{o,x,y}}).filter(p=>p.x>-20&&p.y>-20&&p.x<CW+20&&p.y<CH+20);
+ const syms=D.syms.filter(o=>visS(o)&&lvl>=symLevel(o)&&(o.k!=='res'||showRes)).map(o=>{const [x,y]=toS(o.x,o.y);return{o,x,y}}).filter(p=>p.x>-20&&p.y>-20&&p.x<CW+20&&p.y<CH+20);
  syms.forEach(p=>{const r=symR[p.o.k]||6;if(p.o.k!=='opencirc')boxes.push([p.x-r,p.y-r,p.x+r,p.y+r])});
  if(lvl===0){c.textAlign='center';[...D.regions].forEach(([t,k,x,y])=>{const [a,b]=toS(x,y);spaced(c,t,a,b,`800 ${Math.round(CW/38)}px "Shippori Mincho B1",serif`,.42);spaced(c,k,a,b+Math.round(CW/38)*1.1,`700 ${Math.round(CW/64)}px "Shippori Mincho B1",serif`,.6);boxes.push([a-140,b-30,a+140,b+30])});
   const [a,b]=toS(D.sun[1],D.sun[2]);spaced(c,D.sun[0],a,b,`700 ${Math.max(12,Math.round(CW/80))}px "Shippori Mincho B1",serif`,.38);boxes.push([a-90,b-14,a+90,b+4])}
- const labs=D.labels.filter(l=>vis(l.layer)&&lvl>=lvMin(l)&&(l.c!=='res'||showRes)).sort((a,b)=>PRI[b.c]-PRI[a.c]);
+ const labs=D.labels.filter(l=>visL(l)&&lvl>=lvMin(l)&&(l.c!=='res'||showRes)).sort((a,b)=>PRI[b.c]-PRI[a.c]);
  const placed=[];
  for(const l of labs){const fs=FS[l.c]+(lvl===2?1:0),sfs=fs*.78;const sub=lvl>0?l.sub:null;c.font=FONT(l.c,fs);const tw=c.measureText(l.t).width;let sw=0;if(sub){c.font=`500 ${sfs}px "Shippori Mincho B1",serif`;sw=c.measureText(sub).width}
   const bw=Math.max(tw,sw),bh=fs+(sub?sfs*1.25:0);let cands=[];
@@ -512,14 +522,14 @@ let _lc=null;const landCtx=()=>_lc||(_lc=document.createElement('canvas').getCon
 function drawEzu(c,v,W,H,dpr){
  const sx=W/v.w,lvl=v.level,px=dpr/sx,CW=W/dpr,CH=H/dpr,s=sx/dpr,toS=(x,y)=>[(x-v.x)*s,(y-v.y)*s];
  const R=rnd(Math.round(v.x*7+v.y*13+v.level*101)+12345);
- L0S=new Set(D.labels.filter(l=>l.sym&&vis(l.layer)&&lvMin(l)===0).map(l=>l.sym));
+ L0S=new Set(D.labels.filter(l=>l.sym&&visL(l)&&lvMin(l)===0).map(l=>l.sym));
  const world=()=>c.setTransform(sx,0,0,sx,-v.x*sx,-v.y*sx);
  c.save();world();const seaP=new Path2D();seaP.rect(-5000,-5000,12000,12000);seaP.addPath(coast);c.clip(seaP,'evenodd');c.setTransform(1,0,0,1,0,0);c.globalAlpha=lvl===0?.5:.42;c.fillStyle=c.createPattern(ezPattern('wave',dpr),'repeat');c.fillRect(0,0,W,H);c.restore();
  world();
  for(const k of ['broad','conifer','mixed']){c.save();c.clip(forests[k]);c.fillStyle='rgba(95,120,70,.16)';c.fill(forests[k]);c.setTransform(1,0,0,1,0,0);c.fillStyle=c.createPattern(ezPattern(k==='broad'?'broadE':'pine',dpr),'repeat');c.fillRect(0,0,W,H);c.restore();world()}
  c.save();c.clip(rice);c.setTransform(1,0,0,1,0,0);c.fillStyle=c.createPattern(ezPattern('riceE',dpr),'repeat');c.fillRect(0,0,W,H);c.restore();world();
  c.setTransform(dpr,0,0,dpr,0,0);
- const symPts=D.syms.filter(o=>vis(o.layer)&&o.k!=='res'&&o.k!=='opencirc').map(o=>toS(o.x,o.y));
+ const symPts=D.syms.filter(o=>visS(o)&&o.k!=='res'&&o.k!=='opencirc').map(o=>toS(o.x,o.y));
  const gl=lastGlyphs.map(([x,y,h])=>{const [a,b]=toS(x,y);return[a,b,h]}).filter(([a,b])=>a>-40&&b>-10&&a<CW+40&&b<CH+50&&!symPts.some(([p,q])=>Math.abs(p-a)<11&&b-q>-4&&b-q<16)).sort((p,q)=>p[1]-q[1]);
  const ranges=[];const RS=rnd(4242);
  const GSC=Math.pow(ZL[zi],.75),szOf=h=>(10+20*Math.min(1,Math.max(0,(h-450)/1650)))*GSC;
@@ -548,7 +558,7 @@ function drawEzu(c,v,W,H,dpr){
  for(const rd of ROADS_MAIN){let acc=RI*.5;for(let i=0;i<rd.length-1;i++){const [x1,y1]=rd[i],[x2,y2]=rd[i+1];const L=Math.hypot(x2-x1,y2-y1);while(acc<=L){const t=acc/L,wx=x1+(x2-x1)*t,wy=y1+(y2-y1)*t;const [a,b]=toS(wx,wy);if(a>-5&&b>-5&&a<CW+5&&b<CH+5){const nx=-(y2-y1)/L,ny=(x2-x1)/L,o=[2.6,3.4,4][lvl],r=[1.3,1.7,2.1][lvl];c.beginPath();c.arc(a+nx*o,b+ny*o,r,0,7);c.arc(a-nx*o,b-ny*o,r,0,7);c.fill()}acc+=RI}acc-=L}}
  if(act===2)act2Under(c,v,toS,s,CW,CH,dpr);
  const boxes=uiBoxes(),MINOR={res:1,vil:1,dot:1,opencirc:1},hit=(b,own,big)=>boxes.some(o=>(own==null||o.own!==own)&&!(big&&MINOR[o.k]&&!(o.own&&PLACE.has(o.own)&&o.k!=='vil'))&&b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
- const syms=D.syms.filter(o=>vis(o.layer)&&lvl>=symLevel(o)&&(o.k!=='res'||showRes)).map(o=>{const [x,y]=toS(o.x,o.y);return{o,x,y}}).filter(p=>p.x>-20&&p.y>-20&&p.x<CW+20&&p.y<CH+20);
+ const syms=D.syms.filter(o=>visS(o)&&lvl>=symLevel(o)&&(o.k!=='res'||showRes)).map(o=>{const [x,y]=toS(o.x,o.y);return{o,x,y}}).filter(p=>p.x>-20&&p.y>-20&&p.x<CW+20&&p.y<CH+20);
  syms.forEach(p=>{const r=(symR[p.o.k]||6)+1;if(p.o.k!=='opencirc'){const b=[p.x-r,p.y-r,p.x+r,p.y+r];b.own=p.o;b.k=p.o.k;boxes.push(b)}});
  const fsc=Math.min(1,Math.max(.78,CW/1150));
  if(lvl===0){
@@ -559,7 +569,7 @@ function drawEzu(c,v,W,H,dpr){
   seal(c,tx+tw*.18,ty+th-tw*.82,Math.round(tw*.64),'図');boxes.push([tx,ty,tx+tw+4,ty+th+4]);
   const cxp=CW*.5,cyp=CH-46,rr=26;c.strokeStyle=EZ.ink;c.lineWidth=1;c.fillStyle='rgba(246,238,214,.85)';c.beginPath();c.arc(cxp,cyp,rr,0,7);c.fill();c.stroke();c.beginPath();c.moveTo(cxp,cyp-rr+6);c.lineTo(cxp,cyp+rr-6);c.moveTo(cxp-rr+6,cyp);c.lineTo(cxp+rr-6,cyp);c.stroke();
   c.font='13px "Zen Antique",serif';c.textAlign='center';c.fillStyle=EZ.ink;[['子',0,-rr-5],['午',0,rr+14],['卯',rr+11,5],['酉',-rr-11,5]].forEach(([t,dx,dy])=>{c.fillStyle=t==='子'?EZ.red:EZ.ink;c.fillText(t,cxp+dx,cyp+dy)});boxes.push([cxp-rr-22,cyp-rr-20,cxp+rr+22,cyp+rr+18])}}
- const labs=D.labels.filter(l=>vis(l.layer)&&lvl>=lvMin(l)&&(l.c!=='res'||showRes)).sort((a,b)=>PRI[b.c]-PRI[a.c]);
+ const labs=D.labels.filter(l=>visL(l)&&lvl>=lvMin(l)&&(l.c!=='res'||showRes)).sort((a,b)=>PRI[b.c]-PRI[a.c]);
  const placed=[],covered=new Set();
  for(const l of labs){const fs=Math.round(EFS[l.c]*fsc*10)/10,sfs=Math.round(fs*.78);const sub=lvl>0?l.sub:null;c.font=EFONT(l.c,fs);const tw=c.measureText(l.t).width;let sw=0;if(sub){c.font=`${sfs}px "Zen Antique",serif`;sw=c.measureText(sub).width}
   const cart=['cap','town','vil','story'].includes(l.c)?(l.c==='vil'||l.c==='story'?'oval':'rect'):null;const padX=cart==='oval'?10:cart?6:0,padY=cart?4:0;const bw=Math.max(tw+padX*2,sw),mh=fs+padY*2,bh=mh+(sub?sfs*1.3:0);
@@ -762,7 +772,7 @@ window.__opReady=true;
 
 const PLACE=new Map();
 D.labels.forEach(l=>{if(!l.sym||!KIND[l.sym.k])return;if(!PLACE.has(l.sym))PLACE.set(l.sym,[]);PLACE.get(l.sym).push(l)});
-function placeLabel(s){const ls=(PLACE.get(s)||[]).filter(l=>vis(l.layer)&&vis(s.layer));if(!ls.length)return null;return ls.find(l=>l.layer===mode)||ls[0]}
+function placeLabel(s){const ls=(PLACE.get(s)||[]).filter(l=>visL(l)&&visS(s));if(!ls.length)return null;return ls.find(l=>l.layer===mode)||ls[0]}
 function placeName(s){const l=placeLabel(s);return l?(l.reg||l.t).replace(/\s[぀-鿿]+$/,''):null}
 function placeKind(s){const l=placeLabel(s);if(!l)return '';if(l.c==='cap')return 'Burgstadt';if(l.c==='story')return 'Ort aus euren Geschichten';if(l.c==='dm')return 'Spielleiter-Ort';if(s.k==='town')return 'Stadt';if(s.k==='vil')return 'Dorf';return KIND[s.k]}
 const hl=document.getElementById('hl'),tip=document.getElementById('tip'),bm=document.getElementById('bm'),bctx=bm.getContext('2d');
@@ -813,13 +823,17 @@ function renderPlaces(){const groups=[['Schreine',s=>s.k==='torii'],['Burgstädt
  groups.forEach(([t,f])=>{const items=all.filter(f).sort((a,b)=>placeName(a).localeCompare(placeName(b),'de'));if(!items.length)return;const d=document.createElement('div');d.innerHTML=`<h3>${t}</h3><div></div>`;const box=d.lastChild;
   items.forEach(s=>{const b=document.createElement('button');b.textContent=placeName(s)+(floodHit(s)?(s.k==='torii'?' · umspült':' · überrannt'):'');if(placeLabel(s).c==='dm')b.className='dm';b.onclick=()=>{openBattle(s);stage.scrollIntoView({behavior:reduce.matches?'auto':'smooth',block:'center'})};box.appendChild(b)});plist.appendChild(d)})}
 const bpl=document.getElementById('bpl'),bdm=document.getElementById('bdm');
-const setMode=m=>{mode=m;{const rb=document.getElementById('rulesBtn');rb.hidden=m!=='dm';if(m!=='dm'&&document.getElementById('rules').open)document.getElementById('rules').close()}if(typeof renderA2==='function')renderA2();bpl.setAttribute('aria-pressed',m==='pl');bdm.setAttribute('aria-pressed',m==='dm');if(terrain.width)paint();renderPlaces();if(openPlace){if(placeName(openPlace))drawBattle(openPlace);else closeBattle()}};
+const setMode=m=>{mode=m;try{renderRev()}catch(e){}{const rb=document.getElementById('rulesBtn');rb.hidden=m!=='dm';if(m!=='dm'&&document.getElementById('rules').open)document.getElementById('rules').close()}if(typeof renderA2==='function')renderA2();bpl.setAttribute('aria-pressed',m==='pl');bdm.setAttribute('aria-pressed',m==='dm');if(terrain.width)paint();renderPlaces();if(openPlace){if(placeName(openPlace))drawBattle(openPlace);else closeBattle()}};
 bpl.onclick=()=>setMode('pl');bdm.onclick=()=>setMode('dm');
 document.getElementById('tres').onchange=e=>{showRes=e.target.checked;if(terrain.width)paint()};
 let rt;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(ready)show();updateUI();if(openPlace)drawBattle(openPlace)},180)});ro.observe(stage);
 if(document.fonts){const fl=['16px "Zen Antique"','16px "Yuji Syuku"','700 16px "Shippori Mincho B1"','500 16px "Zen Kaku Gothic New"'].map(f=>document.fonts.load(f,'Aがし大').catch(()=>{}));Promise.all(fl).then(()=>{if(terrain.width)paint();legend();if(openPlace)drawBattle(openPlace)});document.fonts.addEventListener&&document.fonts.addEventListener('loadingdone',()=>{if(terrain.width)paint()})}
 renderPlaces();
 const a1b=document.getElementById('a1b'),a2b=document.getElementById('a2b'),a2=document.getElementById('a2');
+function renderRev(){const sec=document.getElementById('rev');if(!sec)return;sec.hidden=mode!=='dm';if(mode!=='dm')return;
+ const ls=D.labels.filter(l=>l.layer==='dm').sort((a,b)=>a.t.localeCompare(b.t,'de'));
+ document.getElementById('revList').innerHTML=ls.map(l=>{const on=REV.has(l.t);return `<div><b>${esc(l.t)}</b><span class="st"><button type="button" data-rev="${esc(l.t)}" aria-pressed="${on}">${on?'Aufgedeckt':'Aufdecken'}</button></span></div>`}).join('')}
+document.getElementById('revList').addEventListener('click',e=>{const b=e.target.closest('button[data-rev]');if(!b)return;const t=b.dataset.rev;if(REV.has(t))REV.delete(t);else REV.add(t);try{LS.setItem('gk-rev',JSON.stringify([...REV]))}catch(x){}renderRev();renderPlaces();if(terrain.width)paint()});
 function renderA2(){a2.hidden=act!==2;if(act!==2)return;
  document.getElementById('waves').innerHTML=WAVES.map((w,i)=>`<button data-w="${i}">${w[0]}</button>`).join('');
  document.getElementById('shr').innerHTML=SHRINES.map(([k,n])=>`<div><b>${esc(n)}</b><span class="st">${['ok','fallen','back'].map(s=>`<button class="${s}" data-k="${esc(k)}" data-s="${s}" aria-pressed="${SST[k]===s}">${SST_LABEL[s]}</button>`).join('')}</span>${mode==='dm'?`<small>${esc(HOW[k])}</small>`:''}</div>`).join('');renderOP();renderFlood()}
@@ -865,12 +879,13 @@ setZoom(EMB==='pl'?0:1,830,640);
 setAct(act);
 worker.postMessage({type:'init',mask,inner,peaks:D.peaks,ridges:D.ridges,rivers:D.rivers});
 updateUI();
-window.gkState=()=>({act,sst:SST,fl:FL,op:OP});
+window.gkState=()=>({act,sst:SST,fl:FL,op:OP,rev:[...REV]});
 if(EMB==='pl')document.getElementById('stage').setAttribute('aria-label','Karte der Inseln');
 if(EMB){window.addEventListener('message',e=>{const d=e.data;if(!d||d.type!=='gk-set'||e.source!==parent)return;const s=d.state||{};gkApplying=true;try{
   if(s.sst)SST={...presetState(0),...s.sst};
   if(s.fl&&Array.isArray(s.fl.hist))FL={on:false,hist:[],dead:false,...s.fl};
   if(s.op)OP={...opNew(),...s.op,b:{...(s.op.b||{})},f:{...(s.op.f||{})}};
+  REV=new Set(Array.isArray(s.rev)?s.rev:[]);try{LS.setItem('gk-rev',JSON.stringify([...REV]))}catch(x){}renderRev();
   try{LS.setItem('gk-shrines2',JSON.stringify(SST));LS.setItem('gk-flood',JSON.stringify(FL));LS.setItem('gk-outpost',JSON.stringify(OP))}catch(x){}
   setAct(s.act===2?2:1)}finally{gkApplying=false}});
  const gkH=()=>{try{parent.postMessage({type:'gk-h',h:Math.ceil(document.documentElement.getBoundingClientRect().height)},'*')}catch(e){}};
