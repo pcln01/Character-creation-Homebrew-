@@ -835,6 +835,7 @@ function gmBag(c){const d=c.dec||{};const w=h('div');const teile=d.teile||[];con
   const im=invMats(c);if(im.length)tl.append(NOTE('Aus dem Inventar: '+im.map(x=>x.it.q+'× '+x.it.n+' = '+(x.per*x.it.q)+' Materialwert').join(' · ')));
   const sel=h('select',{id:'teilNeu','aria-label':'Art'},h('option',{value:''},'Art …'),(d.jagdbuch||[]).map(r=>r.art).filter(Boolean).map(a=>h('option',{value:a},a)));
   w.append(h('div',{class:'label'},'Yokai-Teile'),tl,row(sel,sbtn('＋ Teile hinzufügen',()=>upd(c=>{R_(c);const a=sel.value||'Unbekannt';const t=(c.dec.teile=c.dec.teile||[]);const r=t.find(y=>y.art===a);if(r)r.n++;else t.push({art:a,n:1})}))));
+  if(c.level<2){w.append(h('div',{class:'label',style:'margin-top:14px'},'Gegenmittel'),NOTE('Gegenmittel brauen und einsetzen kannst du ab Stufe 2. Yokai-Teile sammelst du schon jetzt.'));return w}
   const gl=h('div',{style:'margin-top:14px'});
   gm.forEach((g,i)=>{const def=DATA.gegenmittel.find(x=>x.n===g.n);gl.append(h('div',{class:'feat'},h('div',{class:'addrow',style:'align-items:center;flex-wrap:wrap'},h('b',{},g.q+'× '+g.n+(g.art?' ('+g.art+')':'')),h('span',{class:'chip'},'verdirbt nach '+g.life+' Long Rest'+(g.life>1?'s':'')),
       pbtn('Einnehmen / geben',()=>upd(c=>{const x=c.dec.gm[i];x.q--;if(x.q<=0)c.dec.gm.splice(i,1)}),{id:'gmUse-'+i})),h('p',{class:'note',style:'margin:4px 0 0'},def?def.t:'')))});
